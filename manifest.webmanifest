@@ -1,0 +1,16 @@
+{
+  "name": "SoloTick Labs",
+  "short_name": "SoloTick",
+  "description": "Precision TradingView indicators and zero-fee partner broker onboarding with 100% client capital control.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#040711",
+  "theme_color": "#22d3ee",
+  "icons": [
+    {
+      "src": "images/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

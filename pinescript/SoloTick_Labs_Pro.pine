@@ -1,0 +1,861 @@
+//@version=5
+indicator("SoloTick Labs Pro v4.0 — DTD Structure + NSE", shorttitle="SoloTick Pro", overlay=true, max_boxes_count=80, max_labels_count=80, max_lines_count=120)
+
+// ============================================================================
+// 1. INPUTS — INSTITUTIONAL DTD + INDIAN MARKET CALIBRATION
+// ============================================================================
+grpTrend = "1. Multi-Layer Trend Ribbon & VWAP"
+fastLen       = input.int(9, "Fast Momentum EMA", minval=2, group=grpTrend)
+slowLen       = input.int(21, "Baseline Trend EMA", minval=5, group=grpTrend)
+macroLen      = input.int(50, "Macro Institutional EMA", minval=10, group=grpTrend)
+showRibbon    = input.bool(true, "Show Dual-Layer Gradient Ribbon", group=grpTrend)
+showVwap      = input.bool(true, "Show Intraday VWAP (Stocks/Futures)", group=grpTrend)
+colorBars     = input.bool(true, "Luxury Candle Gradient Tint", group=grpTrend)
+
+grpDtd = "2. DTD Structure (Hold, Break, Origin & Range Trends)"
+showHoldLevels  = input.bool(true, "Show DTD Hold Levels (Greedy + Wick)", group=grpDtd)
+showBreakLevels = input.bool(true, "Show DTD Break & Origin Levels (Polarity)", group=grpDtd)
+showRangeTrends = input.bool(true, "Show DTD-05 Range Trend Channel", group=grpDtd)
+hideBrokenDtd   = input.bool(true, "Dim & Stop Hard-Closed Levels", group=grpDtd)
+dtdSwingLen     = input.int(5, "DTD Swing Pivot Lookback", minval=3, maxval=25, group=grpDtd)
+maxDtdPerSide   = input.int(3, "Max Active DTD Levels Per Side", minval=1, maxval=8, group=grpDtd)
+rangeMaxAtr     = input.float(5.5, "Max Range Height (ATR Mult)", minval=2.0, maxval=12.0, step=0.5, group=grpDtd)
+
+grpLevels = "3. Dalal Street Levels & Optional Shaded S/D"
+showPdhPdl    = input.bool(true, "Show Previous Day High / Low (PDH / PDL)", group=grpLevels)
+showZones     = input.bool(false, "Show Shaded S/D Boxes (Off = Clean DTD Rays)", group=grpLevels)
+hideMitigated = input.bool(true, "Dim & Stop Broken S/D Boxes", group=grpLevels)
+zoneSwingLen  = input.int(10, "S/D Box Pivot Lookback", minval=3, maxval=50, group=grpLevels)
+zoneAtrMult   = input.float(0.55, "S/D Box Height (ATR Mult)", minval=0.1, step=0.05, group=grpLevels)
+maxZones      = input.int(3, "Max Active S/D Boxes Per Side", minval=1, maxval=8, group=grpLevels)
+
+grpSig = "4. Anti-False-Signal Engine (Hard Close + Deep Dive)"
+showSignals        = input.bool(true, "Show Confirmed Entry Signals", group=grpSig)
+sigMode            = input.string("Balanced (HC + DD + Trend)", "Signal Architecture", options=["Balanced (HC + DD + Trend)", "DTD Only (Hard Close + Deep Dive)", "Strict Hard Close Breakouts"], group=grpSig)
+allowPullbacks     = input.bool(false, "Allow Ribbon Pullback Re-Entries (Off = Cleanest)", group=grpSig)
+allowContinuations = input.bool(false, "Allow Same-Direction Continuation Signals", group=grpSig)
+skipOpenNoise      = input.bool(true, "Skip 09:15–09:29 IST Opening Whipsaw", group=grpSig)
+useDtdRangeShield  = input.bool(true, "Block Mid-Range Signals Inside DTD Range Trends", group=grpSig)
+useDtdRoomGuard    = input.bool(true, "Block Entries Trapped Against Opposite DTD Level", group=grpSig)
+minRoomAtr         = input.float(0.75, "Min Room To Opposite Level (ATR Mult)", minval=0.1, maxval=3.0, step=0.05, group=grpSig)
+useStFilter        = input.bool(true, "Require Supertrend Agreement", group=grpSig)
+useAdxFilter       = input.bool(true, "ADX + DMI Trend Strength Filter", group=grpSig)
+minAdx             = input.float(20.0, "Minimum ADX Strength", minval=10.0, maxval=45.0, step=1.0, group=grpSig)
+useRsiFilter       = input.bool(true, "RSI Momentum Filter (>52 / <48)", group=grpSig)
+useVwapFilter      = input.bool(true, "Align Intraday Entries With VWAP (<=30m)", group=grpSig)
+cooldownBars       = input.int(10, "Minimum Bars Between Signals", minval=1, maxval=50, group=grpSig)
+showRiskBox        = input.bool(false, "Draw 1R / 2R Position Risk Box", group=grpSig)
+slAtrMult          = input.float(1.4, "Stop Loss (ATR Mult)", minval=0.5, step=0.1, group=grpSig)
+rrTarget           = input.float(2.0, "Target Reward (R Multiple)", minval=1.0, step=0.5, group=grpSig)
+
+grpHud = "5. Liquid Glass Corner HUD"
+showHud     = input.bool(true, "Show Live DTD + NSE Telemetry HUD", group=grpHud)
+hudPosition = input.string("Bottom Right", "HUD Corner", options=["Bottom Right", "Top Right", "Bottom Left"], group=grpHud)
+
+// Luxury Neon-Glass Palette
+cMint    = #00f5d4
+cCyan    = #22d3ee
+cIndigo  = #818cf8
+cGold    = #fbbf24
+cViolet  = #a78bfa
+cRose    = #ff3366
+cEmerald = #10b981
+
+// ============================================================================
+// 2. USER-DEFINED TYPES & HELPERS FOR DTD ENGINE
+// ============================================================================
+type HoldLvl
+    bool  isSup
+    float greedy
+    float wick
+    int   origBar
+    int   tests
+    int   lastTestBar
+    bool  broken
+    bool  isRange
+    line  lnGreedy
+    line  lnWick
+    label lbl
+
+type BreakLvl
+    bool  isTop
+    float price
+    int   origBar
+    int   tests
+    int   lastTestBar
+    bool  broken
+    bool  isOrigin
+    line  ln
+    label lbl
+
+f_holdTag(HoldLvl h) =>
+    string prefix = h.isSup ? "HOLD SUP" : "HOLD RES"
+    string suffix = h.isRange ? " [RNG]" : h.tests == 1 ? " [1T]" : ""
+    prefix + suffix
+
+f_holdColor(HoldLvl h) =>
+    h.isRange ? cGold : (h.isSup ? cMint : cRose)
+
+f_styleHold(HoldLvl h) =>
+    color col = f_holdColor(h)
+    line.set_color(h.lnGreedy, h.tests == 0 ? color.new(col, 10) : h.isRange ? color.new(cGold, 15) : color.new(col, 35))
+    line.set_width(h.lnGreedy, h.tests == 0 or h.isRange ? 2 : 1)
+    line.set_style(h.lnGreedy, h.tests == 0 ? line.style_solid : h.isRange ? line.style_dotted : line.style_dashed)
+    line.set_color(h.lnWick, color.new(col, h.tests == 0 ? 58 : 74))
+
+f_retireHold(HoldLvl h, bool dimOnly) =>
+    h.broken := true
+    if not na(h.lbl)
+        label.delete(h.lbl)
+        h.lbl := label(na)
+    if dimOnly
+        color baseCol = h.isSup ? cMint : cRose
+        line.set_x2(h.lnGreedy, bar_index)
+        line.set_x2(h.lnWick, bar_index)
+        line.set_color(h.lnGreedy, color.new(baseCol, 85))
+        line.set_color(h.lnWick, color.new(baseCol, 90))
+        line.set_width(h.lnGreedy, 1)
+        line.set_style(h.lnGreedy, line.style_dotted)
+    else
+        line.delete(h.lnGreedy)
+        line.delete(h.lnWick)
+
+f_styleBreak(BreakLvl b) =>
+    color col = b.isOrigin ? cViolet : cGold
+    line.set_color(b.ln, color.new(col, b.isOrigin ? 10 : b.tests == 1 ? 30 : 45))
+    line.set_width(b.ln, b.isOrigin ? 2 : 1)
+    line.set_style(b.ln, b.isOrigin ? line.style_solid : b.tests == 1 ? line.style_dashed : line.style_dotted)
+
+f_retireBreak(BreakLvl b, bool dimOnly) =>
+    b.broken := true
+    if not na(b.lbl)
+        label.delete(b.lbl)
+        b.lbl := label(na)
+    if dimOnly
+        color baseCol = b.isOrigin ? cViolet : cGold
+        line.set_x2(b.ln, bar_index)
+        line.set_color(b.ln, color.new(baseCol, 86))
+        line.set_width(b.ln, 1)
+        line.set_style(b.ln, line.style_dotted)
+    else
+        line.delete(b.ln)
+
+f_pruneHolds(array<HoldLvl> holds, bool wantSup, int maxPerSide) =>
+    int sideCount = 0
+    if array.size(holds) > 0
+        for i = 0 to array.size(holds) - 1
+            if array.get(holds, i).isSup == wantSup
+                sideCount += 1
+    while sideCount >= maxPerSide and array.size(holds) > 0
+        int killIdx = -1
+        for i = 0 to array.size(holds) - 1
+            HoldLvl item = array.get(holds, i)
+            if item.isSup == wantSup and item.broken
+                killIdx := i
+                break
+        if killIdx == -1
+            for i = 0 to array.size(holds) - 1
+                if array.get(holds, i).isSup == wantSup
+                    killIdx := i
+                    break
+        if killIdx == -1
+            break
+        HoldLvl gone = array.remove(holds, killIdx)
+        line.delete(gone.lnGreedy)
+        line.delete(gone.lnWick)
+        if not na(gone.lbl)
+            label.delete(gone.lbl)
+        sideCount -= 1
+
+f_pruneBreaks(array<BreakLvl> breaks, bool wantTop, int maxPerSide) =>
+    int sideCount = 0
+    if array.size(breaks) > 0
+        for i = 0 to array.size(breaks) - 1
+            if array.get(breaks, i).isTop == wantTop
+                sideCount += 1
+    while sideCount >= maxPerSide and array.size(breaks) > 0
+        int killIdx = -1
+        for i = 0 to array.size(breaks) - 1
+            BreakLvl item = array.get(breaks, i)
+            if item.isTop == wantTop and item.broken
+                killIdx := i
+                break
+        if killIdx == -1
+            for i = 0 to array.size(breaks) - 1
+                if array.get(breaks, i).isTop == wantTop
+                    killIdx := i
+                    break
+        if killIdx == -1
+            break
+        BreakLvl gone = array.remove(breaks, killIdx)
+        line.delete(gone.ln)
+        if not na(gone.lbl)
+            label.delete(gone.lbl)
+        sideCount -= 1
+
+// ============================================================================
+// 3. CORE INDICATORS & VOLUME DETECTION (NSE SPOT VS STOCKS/FUTURES)
+// ============================================================================
+emaFast  = ta.ema(close, fastLen)
+emaSlow  = ta.ema(close, slowLen)
+emaMacro = ta.ema(close, macroLen)
+atrVal   = ta.atr(14)
+rsiVal   = ta.rsi(close, 14)
+[diPlus, diMinus, adxVal] = ta.dmi(14, 14)
+[stVal, stDir] = ta.supertrend(2.5, 10)  // stDir < 0 is Bullish, > 0 is Bearish
+
+hasVol   = ta.cum(nz(volume)) > 0
+vwapVal  = hasVol ? ta.vwap(hlc3) : na
+volAvg   = hasVol ? ta.sma(volume, 20) : na
+volOk    = not hasVol or (volume >= volAvg * 0.75)
+
+isBullTrend  = emaFast >= emaSlow
+isStrongBull = isBullTrend and emaSlow >= emaMacro
+isStrongBear = (not isBullTrend) and emaSlow <= emaMacro
+isChoppy     = adxVal < minAdx
+
+ribbonCol = isChoppy ? color.new(cGold, 10) : (isBullTrend ? color.new(cMint, 0) : color.new(cRose, 0))
+cloudCol  = isChoppy ? color.new(cGold, 86) : (isBullTrend ? color.new(cCyan, 82) : color.new(cRose, 84))
+
+pFast  = plot(showRibbon ? emaFast : na, "SoloTick Fast EMA", color=ribbonCol, linewidth=2)
+pSlow  = plot(showRibbon ? emaSlow : na, "SoloTick Slow EMA", color=color.new(cIndigo, 15), linewidth=2)
+pMacro = plot(showRibbon ? emaMacro : na, "Institutional EMA 50", color=color.new(color.white, 72), linewidth=1, style=plot.style_line)
+fill(pFast, pSlow, color=showRibbon ? cloudCol : na, title="Adaptive Ribbon Cloud")
+fill(pSlow, pMacro, color=showRibbon ? (emaSlow >= emaMacro ? color.new(cEmerald, 92) : color.new(cRose, 92)) : na, title="Macro Bias Cloud")
+
+plot(showVwap and timeframe.isintraday and hasVol ? vwapVal : na, "VWAP", color=color.new(cGold, 15), linewidth=2, style=plot.style_stepline)
+
+barCol = isStrongBull ? color.new(cMint, 10) :
+         isBullTrend  ? color.new(cCyan, 20) :
+         isStrongBear ? color.new(cRose, 10) : color.new(#fb7185, 25)
+barcolor(colorBars ? (close >= open ? barCol : color.new(barCol, 35)) : na)
+
+// ============================================================================
+// 4. PREVIOUS DAY HIGH / LOW & OPTIONAL S/D BOXES
+// ============================================================================
+[pdh, pdl] = request.security(syminfo.tickerid, "D", [high[1], low[1]], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+
+var line pdhLine = na
+var line pdlLine = na
+var label pdhLbl = na
+var label pdlLbl = na
+
+if showPdhPdl and timeframe.isintraday and barstate.islast and not na(pdh)
+    line.delete(pdhLine)
+    line.delete(pdlLine)
+    label.delete(pdhLbl)
+    label.delete(pdlLbl)
+    pdhLine := line.new(math.max(0, bar_index - 35), pdh, bar_index + 6, pdh, color=color.new(cGold, 35), style=line.style_dotted, width=1)
+    pdlLine := line.new(math.max(0, bar_index - 35), pdl, bar_index + 6, pdl, color=color.new(cEmerald, 35), style=line.style_dotted, width=1)
+    pdhLbl  := label.new(bar_index + 6, pdh, "PDH " + str.tostring(pdh, format.mintick), style=label.style_label_left, color=color.new(cGold, 82), textcolor=cGold, size=size.tiny)
+    pdlLbl  := label.new(bar_index + 6, pdl, "PDL " + str.tostring(pdl, format.mintick), style=label.style_label_left, color=color.new(cEmerald, 82), textcolor=cEmerald, size=size.tiny)
+
+var box[] supplyBoxes  = array.new_box()
+var bool[] supplyAlive = array.new_bool()
+var box[] demandBoxes  = array.new_box()
+var bool[] demandAlive = array.new_bool()
+
+zPh = ta.pivothigh(high, zoneSwingLen, zoneSwingLen)
+zPl = ta.pivotlow(low, zoneSwingLen, zoneSwingLen)
+
+if showZones and not na(zPh) and barstate.isconfirmed
+    b = box.new(bar_index - zoneSwingLen, zPh, bar_index + 3, zPh - (atrVal * zoneAtrMult), border_color=color.new(cRose, 55), bgcolor=color.new(cRose, 92), extend=hideMitigated ? extend.none : extend.right)
+    array.push(supplyBoxes, b)
+    array.push(supplyAlive, true)
+    if array.size(supplyBoxes) > maxZones
+        box.delete(array.shift(supplyBoxes))
+        array.shift(supplyAlive)
+
+if showZones and not na(zPl) and barstate.isconfirmed
+    b = box.new(bar_index - zoneSwingLen, zPl + (atrVal * zoneAtrMult), bar_index + 3, zPl, border_color=color.new(cMint, 55), bgcolor=color.new(cMint, 92), extend=hideMitigated ? extend.none : extend.right)
+    array.push(demandBoxes, b)
+    array.push(demandAlive, true)
+    if array.size(demandBoxes) > maxZones
+        box.delete(array.shift(demandBoxes))
+        array.shift(demandAlive)
+
+if showZones and hideMitigated
+    if array.size(supplyBoxes) > 0
+        for i = 0 to array.size(supplyBoxes) - 1
+            if array.get(supplyAlive, i)
+                bx = array.get(supplyBoxes, i)
+                if close > box.get_top(bx) and barstate.isconfirmed
+                    array.set(supplyAlive, i, false)
+                    box.set_right(bx, bar_index)
+                    box.set_bgcolor(bx, color.new(cRose, 96))
+                    box.set_border_color(bx, color.new(cRose, 90))
+                else
+                    box.set_right(bx, bar_index + 4)
+    if array.size(demandBoxes) > 0
+        for i = 0 to array.size(demandBoxes) - 1
+            if array.get(demandAlive, i)
+                bx = array.get(demandBoxes, i)
+                if close < box.get_bottom(bx) and barstate.isconfirmed
+                    array.set(demandAlive, i, false)
+                    box.set_right(bx, bar_index)
+                    box.set_bgcolor(bx, color.new(cMint, 96))
+                    box.set_border_color(bx, color.new(cMint, 90))
+                else
+                    box.set_right(bx, bar_index + 4)
+
+// ============================================================================
+// 5. DTD ENGINE (HOLD LEVELS, BREAK/ORIGIN LEVELS & DTD-05 RANGE TRENDS)
+// ============================================================================
+var array<HoldLvl>  holds  = array.new<HoldLvl>()
+var array<BreakLvl> breaks = array.new<BreakLvl>()
+
+// Track two latest DTD swing peaks & valleys for dynamic DTD-05 Range Trend lines
+var int   prevResPeakX = na
+var float prevResPeakP = na
+var int   lastResPeakX = na
+var float lastResPeakP = na
+var int   prevSupValX  = na
+var float prevSupValP  = na
+var int   lastSupValX  = na
+var float lastSupValP  = na
+
+var line rngTopLine = na
+var line rngBotLine = na
+
+dtdPh = ta.pivothigh(high, dtdSwingLen, dtdSwingLen)
+dtdPl = ta.pivotlow(low, dtdSwingLen, dtdSwingLen)
+
+// Track structural Break / Range anchors at confirmed swings
+if not na(dtdPh) and barstate.isconfirmed and bar_index >= (dtdSwingLen * 2 + 2)
+    prevResPeakX := lastResPeakX
+    prevResPeakP := lastResPeakP
+    lastResPeakX := bar_index - dtdSwingLen
+    lastResPeakP := dtdPh
+
+    // DTD-01 Resistance Hold: highest green (accumulation) candle in pivot window
+    int origOff = dtdSwingLen
+    float bestBodyTop = -1e10
+    for j = dtdSwingLen - 2 to dtdSwingLen + 2
+        if close[j] >= open[j]
+            float bTop = math.max(open[j], close[j])
+            if bTop > bestBodyTop
+                bestBodyTop := bTop
+                origOff := j
+    float resGreedy = math.min(open[origOff], close[origOff])
+    float resWick   = math.max(high[origOff], dtdPh)
+    int   origBar   = bar_index - origOff
+
+    // Validate historical bars from origin up to current bar without backward loop bugs
+    bool stillAlive = close <= resWick
+    int  initTests  = 0
+    int  initLast   = -1000
+    int  span       = origOff - 1
+    if stillAlive and span >= 1
+        for step = 0 to span - 1
+            int k = span - step
+            if close[k] > resWick
+                stillAlive := false
+                break
+            int kBar = bar_index - k
+            if high[k] >= resGreedy and low[k] <= resGreedy and (kBar - initLast >= 3)
+                initTests += 1
+                initLast  := kBar
+
+    // Deduplicate near-identical unbroken resistance Hold rays
+    bool dupRes = false
+    if array.size(holds) > 0
+        for i = 0 to array.size(holds) - 1
+            HoldLvl existing = array.get(holds, i)
+            if not existing.isSup and not existing.broken and math.abs(existing.greedy - resGreedy) <= atrVal * 0.18
+                dupRes := true
+                break
+
+    if stillAlive and not dupRes
+        f_pruneHolds(holds, false, maxDtdPerSide)
+        line lnG = showHoldLevels ? line.new(origBar, resGreedy, bar_index + 5, resGreedy, color=cRose, width=2) : line(na)
+        line lnW = showHoldLevels ? line.new(origBar, resWick, bar_index + 5, resWick, color=color.new(cRose, 65), style=line.style_dotted, width=1) : line(na)
+        HoldLvl newH = HoldLvl.new(false, resGreedy, resWick, origBar, initTests, initLast, false, initTests >= 2, lnG, lnW, label(na))
+        if showHoldLevels
+            f_styleHold(newH)
+        array.push(holds, newH)
+
+if not na(dtdPl) and barstate.isconfirmed and bar_index >= (dtdSwingLen * 2 + 2)
+    prevSupValX := lastSupValX
+    prevSupValP := lastSupValP
+    lastSupValX := bar_index - dtdSwingLen
+    lastSupValP := dtdPl
+
+    // DTD-01 Support Hold: deepest red (distribution) candle in pivot window
+    int origOff = dtdSwingLen
+    float bestBodyBot = 1e10
+    for j = dtdSwingLen - 2 to dtdSwingLen + 2
+        if close[j] < open[j]
+            float bBot = math.min(open[j], close[j])
+            if bBot < bestBodyBot
+                bestBodyBot := bBot
+                origOff := j
+    float supGreedy = math.max(open[origOff], close[origOff])
+    float supWick   = math.min(low[origOff], dtdPl)
+    int   origBar   = bar_index - origOff
+
+    bool stillAlive = close >= supWick
+    int  initTests  = 0
+    int  initLast   = -1000
+    int  span       = origOff - 1
+    if stillAlive and span >= 1
+        for step = 0 to span - 1
+            int k = span - step
+            if close[k] < supWick
+                stillAlive := false
+                break
+            int kBar = bar_index - k
+            if low[k] <= supGreedy and high[k] >= supGreedy and (kBar - initLast >= 3)
+                initTests += 1
+                initLast  := kBar
+
+    bool dupSup = false
+    if array.size(holds) > 0
+        for i = 0 to array.size(holds) - 1
+            HoldLvl existing = array.get(holds, i)
+            if existing.isSup and not existing.broken and math.abs(existing.greedy - supGreedy) <= atrVal * 0.18
+                dupSup := true
+                break
+
+    if stillAlive and not dupSup
+        f_pruneHolds(holds, true, maxDtdPerSide)
+        line lnG = showHoldLevels ? line.new(origBar, supGreedy, bar_index + 5, supGreedy, color=cMint, width=2) : line(na)
+        line lnW = showHoldLevels ? line.new(origBar, supWick, bar_index + 5, supWick, color=color.new(cMint, 65), style=line.style_dotted, width=1) : line(na)
+        HoldLvl newH = HoldLvl.new(true, supGreedy, supWick, origBar, initTests, initLast, false, initTests >= 2, lnG, lnW, label(na))
+        if showHoldLevels
+            f_styleHold(newH)
+        array.push(holds, newH)
+
+// DTD-02 Break Levels: >= 2 consecutive same-color candles from an extreme wick
+if barstate.isconfirmed and bar_index >= 10
+    bool topBreakCond = close[2] < open[2] and close[1] < open[1] and high[2] >= high[1] and high[2] > high[3] and high[2] > high[4]
+    if topBreakCond
+        float tbPrice = high[2]
+        bool dupTb = close > tbPrice
+        if not dupTb and array.size(breaks) > 0
+            for i = 0 to array.size(breaks) - 1
+                BreakLvl ex = array.get(breaks, i)
+                if ex.isTop and not ex.broken and math.abs(ex.price - tbPrice) <= atrVal * 0.16
+                    dupTb := true
+                    break
+        if not dupTb
+            f_pruneBreaks(breaks, true, maxDtdPerSide)
+            line bLn = showBreakLevels ? line.new(bar_index - 2, tbPrice, bar_index + 5, tbPrice, color=cGold, style=line.style_dotted, width=1) : line(na)
+            BreakLvl nb = BreakLvl.new(true, tbPrice, bar_index - 2, 0, -1000, false, false, bLn, label(na))
+            if showBreakLevels
+                f_styleBreak(nb)
+            array.push(breaks, nb)
+
+    bool botBreakCond = close[2] >= open[2] and close[1] >= open[1] and low[2] <= low[1] and low[2] < low[3] and low[2] < low[4]
+    if botBreakCond
+        float bbPrice = low[2]
+        bool dupBb = close < bbPrice
+        if not dupBb and array.size(breaks) > 0
+            for i = 0 to array.size(breaks) - 1
+                BreakLvl ex = array.get(breaks, i)
+                if not ex.isTop and not ex.broken and math.abs(ex.price - bbPrice) <= atrVal * 0.16
+                    dupBb := true
+                    break
+        if not dupBb
+            f_pruneBreaks(breaks, false, maxDtdPerSide)
+            line bLn = showBreakLevels ? line.new(bar_index - 2, bbPrice, bar_index + 5, bbPrice, color=cGold, style=line.style_dotted, width=1) : line(na)
+            BreakLvl nb = BreakLvl.new(false, bbPrice, bar_index - 2, 0, -1000, false, false, bLn, label(na))
+            if showBreakLevels
+                f_styleBreak(nb)
+            array.push(breaks, nb)
+
+// Evaluate Hold & Break State Transitions on every confirmed bar
+bool hcBullHold = false
+bool hcBearHold = false
+bool ddBullHold = false
+bool ddBearHold = false
+bool hcBullBrk  = false
+bool hcBearBrk  = false
+bool ddBullBrk  = false
+bool ddBearBrk  = false
+
+float lowerWick = math.min(open, close) - low
+float upperWick = high - math.max(open, close)
+float wickFloor = atrVal * 0.22
+
+if array.size(holds) > 0
+    for i = 0 to array.size(holds) - 1
+        HoldLvl h = array.get(holds, i)
+        if not h.broken
+            if barstate.isconfirmed and h.origBar < bar_index - 1
+                if h.isSup
+                    if close < h.wick
+                        if close < open
+                            hcBearHold := true
+                        if showHoldLevels
+                            f_retireHold(h, hideBrokenDtd)
+                        else
+                            h.broken := true
+                    else
+                        int prevTests = h.tests
+                        if low <= h.greedy and high >= h.greedy and (bar_index - h.lastTestBar >= 3)
+                            h.tests += 1
+                            h.lastTestBar := bar_index
+                            if h.tests >= 2
+                                h.isRange := true
+                            if showHoldLevels
+                                f_styleHold(h)
+                        if prevTests <= 1 and low <= h.greedy and close >= h.greedy and close > open and lowerWick >= wickFloor
+                            ddBullHold := true
+                else
+                    if close > h.wick
+                        if close > open
+                            hcBullHold := true
+                        if showHoldLevels
+                            f_retireHold(h, hideBrokenDtd)
+                        else
+                            h.broken := true
+                    else
+                        int prevTests = h.tests
+                        if high >= h.greedy and low <= h.greedy and (bar_index - h.lastTestBar >= 3)
+                            h.tests += 1
+                            h.lastTestBar := bar_index
+                            if h.tests >= 2
+                                h.isRange := true
+                            if showHoldLevels
+                                f_styleHold(h)
+                        if prevTests <= 1 and high >= h.greedy and close <= h.greedy and close < open and upperWick >= wickFloor
+                            ddBearHold := true
+
+            if not h.broken and showHoldLevels
+                line.set_x2(h.lnGreedy, bar_index + 6)
+                line.set_x2(h.lnWick, bar_index + 6)
+
+if array.size(breaks) > 0
+    for i = 0 to array.size(breaks) - 1
+        BreakLvl b = array.get(breaks, i)
+        if not b.broken
+            if barstate.isconfirmed and b.origBar < bar_index - 2
+                if b.isTop
+                    if close > b.price
+                        if close > open
+                            hcBullBrk := true
+                        if showBreakLevels
+                            f_retireBreak(b, hideBrokenDtd)
+                        else
+                            b.broken := true
+                    else if high >= b.price
+                        int prevTests = b.tests
+                        if bar_index - b.lastTestBar >= 3
+                            b.tests += 1
+                            b.lastTestBar := bar_index
+                            if b.tests >= 2
+                                b.isOrigin := true
+                            if showBreakLevels
+                                f_styleBreak(b)
+                        if (b.isOrigin or prevTests <= 1) and prevTests <= 3 and close < b.price and close < open and upperWick >= wickFloor
+                            ddBearBrk := true
+                else
+                    if close < b.price
+                        if close < open
+                            hcBearBrk := true
+                        if showBreakLevels
+                            f_retireBreak(b, hideBrokenDtd)
+                        else
+                            b.broken := true
+                    else if low <= b.price
+                        int prevTests = b.tests
+                        if bar_index - b.lastTestBar >= 3
+                            b.tests += 1
+                            b.lastTestBar := bar_index
+                            if b.tests >= 2
+                                b.isOrigin := true
+                            if showBreakLevels
+                                f_styleBreak(b)
+                        if (b.isOrigin or prevTests <= 1) and prevTests <= 3 and close > b.price and close > open and lowerWick >= wickFloor
+                            ddBullBrk := true
+
+            if not b.broken and showBreakLevels
+                line.set_x2(b.ln, bar_index + 6)
+
+// Scan Nearest Active Support & Resistance Boundaries for Room-To-Run & Range Detection
+float nearSupWick   = na
+float nearSupGreedy = na
+int   nearSupTests  = 0
+bool  nearSupRange  = false
+
+float nearResWick   = na
+float nearResGreedy = na
+int   nearResTests  = 0
+bool  nearResRange  = false
+
+if array.size(holds) > 0
+    for i = 0 to array.size(holds) - 1
+        HoldLvl h = array.get(holds, i)
+        if not h.broken
+            if h.isSup and h.wick < close + atrVal * 0.15
+                if na(nearSupGreedy) or h.greedy > nearSupGreedy
+                    nearSupGreedy := h.greedy
+                    nearSupWick   := h.wick
+                    nearSupTests  := h.tests
+                    nearSupRange  := h.isRange
+            if (not h.isSup) and h.wick > close - atrVal * 0.15
+                if na(nearResGreedy) or h.greedy < nearResGreedy
+                    nearResGreedy := h.greedy
+                    nearResWick   := h.wick
+                    nearResTests  := h.tests
+                    nearResRange  := h.isRange
+
+if array.size(breaks) > 0
+    for i = 0 to array.size(breaks) - 1
+        BreakLvl b = array.get(breaks, i)
+        if not b.broken
+            if (not b.isTop) and b.price < close + atrVal * 0.1
+                if na(nearSupGreedy) or b.price > nearSupGreedy
+                    nearSupGreedy := b.price
+                    nearSupWick   := b.price
+                    nearSupTests  := math.max(nearSupTests, b.tests)
+                    nearSupRange  := nearSupRange or b.isOrigin
+            if b.isTop and b.price > close - atrVal * 0.1
+                if na(nearResGreedy) or b.price < nearResGreedy
+                    nearResGreedy := b.price
+                    nearResWick   := b.price
+                    nearResTests  := math.max(nearResTests, b.tests)
+                    nearResRange  := nearResRange or b.isOrigin
+
+// Dynamic DTD-05 Sloped Range Trend Boundary Check
+bool  hasSlopeUpper = not na(prevResPeakX) and not na(lastResPeakX) and lastResPeakX > prevResPeakX and (lastResPeakX - prevResPeakX <= 140)
+bool  hasSlopeLower = not na(prevSupValX) and not na(lastSupValX) and lastSupValX > prevSupValX and (lastSupValX - prevSupValX <= 140)
+float upperSlope    = hasSlopeUpper ? (lastResPeakP - prevResPeakP) / (lastResPeakX - prevResPeakX) : 0.0
+float lowerSlope    = hasSlopeLower ? (lastSupValP - prevSupValP) / (lastSupValX - prevSupValX) : 0.0
+float projUpper     = hasSlopeUpper ? lastResPeakP + upperSlope * (bar_index - lastResPeakX) : na
+float projLower     = hasSlopeLower ? lastSupValP + lowerSlope * (bar_index - lastSupValX) : na
+bool  slopeConverge = hasSlopeUpper and hasSlopeLower and projUpper > projLower and ((projUpper - projLower) <= rangeMaxAtr * atrVal) and (upperSlope <= 0.0 or lowerSlope >= 0.0 or isChoppy)
+
+bool  hcBullRange   = barstate.isconfirmed and na(dtdPh) and slopeConverge and not na(projUpper) and close > projUpper and close[1] <= (projUpper - upperSlope) and close > open
+bool  hcBearRange   = barstate.isconfirmed and na(dtdPl) and slopeConverge and not na(projLower) and close < projLower and close[1] >= (projLower - lowerSlope) and close < open
+
+float horizSpan     = (not na(nearResWick) and not na(nearSupWick)) ? (nearResWick - nearSupWick) : na
+bool  inHorizRange  = not na(horizSpan) and horizSpan <= rangeMaxAtr * atrVal and (nearResRange or nearSupRange or nearResTests >= 1 or nearSupTests >= 1 or isChoppy)
+bool  inSlopeRange  = slopeConverge and close <= projUpper and close >= projLower and (nearResTests >= 1 or nearSupTests >= 1 or isChoppy)
+bool  inDtdRange    = inHorizRange or inSlopeRange
+
+// Render Dynamic DTD-05 Sloped Range Trend Rays on latest bar only (clean 2-line budget)
+if barstate.islast
+    line.delete(rngTopLine)
+    line.delete(rngBotLine)
+    if showRangeTrends and slopeConverge and close <= projUpper + atrVal * 1.5 and close >= projLower - atrVal * 1.5
+        rngTopLine := line.new(prevResPeakX, prevResPeakP, bar_index + 5, projUpper + upperSlope * 5, color=color.new(cGold, 28), style=line.style_dashed, width=1)
+        rngBotLine := line.new(prevSupValX, prevSupValP, bar_index + 5, projLower + lowerSlope * 5, color=color.new(cCyan, 28), style=line.style_dashed, width=1)
+
+// Sync clean right-edge labels on active unbroken Hold & Break levels at latest bar
+if barstate.islast
+    if array.size(holds) > 0
+        for i = 0 to array.size(holds) - 1
+            HoldLvl h = array.get(holds, i)
+            if not na(h.lbl)
+                label.delete(h.lbl)
+                h.lbl := label(na)
+            if showHoldLevels and not h.broken
+                color col = f_holdColor(h)
+                h.lbl := label.new(bar_index + 6, h.greedy, f_holdTag(h), style=label.style_label_left, color=color.new(col, 82), textcolor=col, size=size.tiny)
+
+    if array.size(breaks) > 0
+        for i = 0 to array.size(breaks) - 1
+            BreakLvl b = array.get(breaks, i)
+            if not na(b.lbl)
+                label.delete(b.lbl)
+                b.lbl := label(na)
+            if showBreakLevels and not b.broken
+                color col = b.isOrigin ? cViolet : cGold
+                string bTag = b.isOrigin ? (b.isTop ? "ORIGIN RES" : "ORIGIN SUP") : (b.isTop ? "BRK TOP" : "BRK BOT")
+                b.lbl := label.new(bar_index + 6, b.price, bTag, style=label.style_label_left, color=color.new(col, 84), textcolor=col, size=size.tiny)
+
+// ============================================================================
+// 6. HIGH-PRECISION CONFLUENCE SIGNAL ENGINE (HARD CLOSE + DEEP DIVE + ANTI-CHOP)
+// ============================================================================
+istHour = hour(time, "Asia/Kolkata")
+istMin  = minute(time, "Asia/Kolkata")
+istMins = istHour * 60 + istMin
+
+inOpenNoise = timeframe.isintraday and timeframe.multiplier <= 15 and istMins >= 555 and istMins < 570
+timeOk      = not skipOpenNoise or not inOpenNoise
+
+bodySize    = math.abs(close - open)
+bodyOk      = bodySize >= atrVal * 0.25
+bullFlip    = ta.crossover(emaFast, emaSlow) or (isBullTrend and ta.crossover(close, emaSlow) and emaFast > emaFast[1])
+bearFlip    = ta.crossunder(emaFast, emaSlow) or ((not isBullTrend) and ta.crossunder(close, emaSlow) and emaFast < emaFast[1])
+
+pullbackLong  = allowPullbacks and isBullTrend and low <= emaSlow and close > emaFast and close > open and bodyOk
+pullbackShort = allowPullbacks and (not isBullTrend) and high >= emaSlow and close < emaFast and close < open and bodyOk
+
+hcLongTrig    = (hcBullHold or hcBullBrk or hcBullRange) and bodyOk
+hcShortTrig   = (hcBearHold or hcBearBrk or hcBearRange) and bodyOk
+ddLongTrig    = (ddBullHold or ddBullBrk) and (isBullTrend or close > emaFast)
+ddShortTrig   = (ddBearHold or ddBearBrk) and ((not isBullTrend) or close < emaFast)
+trendLongTrig = (bullFlip or pullbackLong) and bodyOk and ((not useDtdRangeShield) or (not inDtdRange))
+trendShortTrig = (bearFlip or pullbackShort) and bodyOk and ((not useDtdRangeShield) or (not inDtdRange))
+
+wantHc    = true
+wantDd    = sigMode != "Strict Hard Close Breakouts"
+wantTrend = sigMode == "Balanced (HC + DD + Trend)"
+
+trigLong  = (wantHc and hcLongTrig) or (wantDd and ddLongTrig) or (wantTrend and trendLongTrig)
+trigShort = (wantHc and hcShortTrig) or (wantDd and ddShortTrig) or (wantTrend and trendShortTrig)
+
+stLongOk   = not useStFilter or stDir < 0
+stShortOk  = not useStFilter or stDir > 0
+adxLongOk  = not useAdxFilter or (diPlus > diMinus and (adxVal >= minAdx or (hcLongTrig and bodySize >= atrVal * 0.65)))
+adxShortOk = not useAdxFilter or (diMinus > diPlus and (adxVal >= minAdx or (hcShortTrig and bodySize >= atrVal * 0.65)))
+rsiLongOk  = not useRsiFilter or rsiVal > 52
+rsiShortOk = not useRsiFilter or rsiVal < 48
+
+useVwapGate = useVwapFilter and timeframe.isintraday and timeframe.multiplier <= 30 and hasVol
+vwapLongOk  = (not useVwapGate) or close >= vwapVal
+vwapShortOk = (not useVwapGate) or close <= vwapVal
+
+// DTD Room-To-Run Guard: stops BUY right beneath Resistance Hold & SELL right above Support Hold
+roomLongOk  = (not useDtdRoomGuard) or na(nearResGreedy) or ((nearResGreedy - close) >= atrVal * minRoomAtr)
+roomShortOk = (not useDtdRoomGuard) or na(nearSupGreedy) or ((close - nearSupGreedy) >= atrVal * minRoomAtr)
+
+// Also block when price sits right inside an unmitigated shaded S/D box if S/D zones are shown
+inSupply = false
+if showZones and array.size(supplyBoxes) > 0
+    for i = 0 to array.size(supplyBoxes) - 1
+        if array.get(supplyAlive, i)
+            bx = array.get(supplyBoxes, i)
+            if close >= box.get_bottom(bx) - (atrVal * 0.25) and close <= box.get_top(bx)
+                inSupply := true
+
+inDemand = false
+if showZones and array.size(demandBoxes) > 0
+    for i = 0 to array.size(demandBoxes) - 1
+        if array.get(demandAlive, i)
+            bx = array.get(demandBoxes, i)
+            if close <= box.get_top(bx) + (atrVal * 0.25) and close >= box.get_bottom(bx)
+                inDemand := true
+
+var int lastDir    = 0
+var int lastSigBar = -1000
+
+rawLong  = trigLong  and stLongOk  and adxLongOk  and rsiLongOk  and vwapLongOk  and volOk and timeOk and roomLongOk  and (hcLongTrig or not inSupply) and barstate.isconfirmed
+rawShort = trigShort and stShortOk and adxShortOk and rsiShortOk and vwapShortOk and volOk and timeOk and roomShortOk and (hcShortTrig or not inDemand) and barstate.isconfirmed
+
+dirLongOk  = allowContinuations or allowPullbacks or lastDir != 1
+dirShortOk = allowContinuations or allowPullbacks or lastDir != -1
+
+longSetup  = rawLong  and (bar_index - lastSigBar >= cooldownBars) and dirLongOk
+shortSetup = rawShort and (bar_index - lastSigBar >= cooldownBars) and dirShortOk and not longSetup
+
+if longSetup
+    lastDir    := 1
+    lastSigBar := bar_index
+if shortSetup
+    lastDir    := -1
+    lastSigBar := bar_index
+
+sigHcLong  = longSetup  and hcLongTrig
+sigDdLong  = longSetup  and (not sigHcLong) and ddLongTrig
+sigTrLong  = longSetup  and (not sigHcLong) and (not sigDdLong)
+
+sigHcShort = shortSetup and hcShortTrig
+sigDdShort = shortSetup and (not sigHcShort) and ddShortTrig
+sigTrShort = shortSetup and (not sigHcShort) and (not sigDdShort)
+
+plotshape(showSignals and sigHcLong,  title="SoloTick HC BUY",  text="BUY\nHC",  style=shape.labelup,   location=location.belowbar, color=color.new(cMint, 8),     textcolor=color.black, size=size.small)
+plotshape(showSignals and sigDdLong,  title="SoloTick DD BUY",  text="BUY\nDD",  style=shape.labelup,   location=location.belowbar, color=color.new(cCyan, 10),    textcolor=color.black, size=size.small)
+plotshape(showSignals and sigTrLong,  title="SoloTick BUY",     text="BUY",      style=shape.labelup,   location=location.belowbar, color=color.new(cEmerald, 10), textcolor=color.white, size=size.small)
+
+plotshape(showSignals and sigHcShort, title="SoloTick HC SELL", text="SELL\nHC", style=shape.labeldown, location=location.abovebar, color=color.new(cRose, 8),     textcolor=color.white, size=size.small)
+plotshape(showSignals and sigDdShort, title="SoloTick DD SELL", text="SELL\nDD", style=shape.labeldown, location=location.abovebar, color=color.new(#fb7185, 10),  textcolor=color.white, size=size.small)
+plotshape(showSignals and sigTrShort, title="SoloTick SELL",    text="SELL",     style=shape.labeldown, location=location.abovebar, color=color.new(cRose, 12),    textcolor=color.white, size=size.small)
+
+// Optional Risk Box (Off by default to avoid confusion with failed-entry boxes)
+var box   tpBox = na
+var box   slBox = na
+var label tpLbl = na
+var label slLbl = na
+
+if showRiskBox and (longSetup or shortSetup)
+    box.delete(tpBox)
+    box.delete(slBox)
+    label.delete(tpLbl)
+    label.delete(slLbl)
+    riskDist = atrVal * slAtrMult
+    entryP   = close
+    slP      = longSetup ? entryP - riskDist : entryP + riskDist
+    tpP      = longSetup ? entryP + (riskDist * rrTarget) : entryP - (riskDist * rrTarget)
+    tpBox := box.new(bar_index, math.max(entryP, tpP), bar_index + 5, math.min(entryP, tpP), border_color=color.new(cMint, 40), bgcolor=color.new(cMint, 88))
+    slBox := box.new(bar_index, math.max(entryP, slP), bar_index + 5, math.min(entryP, slP), border_color=color.new(cRose, 40), bgcolor=color.new(cRose, 88))
+    tpLbl := label.new(bar_index + 5, tpP, str.tostring(rrTarget, "#.#") + "R TP " + str.tostring(tpP, format.mintick), style=label.style_label_left, color=color.new(cEmerald, 18), textcolor=color.white, size=size.tiny)
+    slLbl := label.new(bar_index + 5, slP, "1R SL " + str.tostring(slP, format.mintick), style=label.style_label_left, color=color.new(cRose, 18), textcolor=color.white, size=size.tiny)
+
+if showRiskBox and barstate.islast and not na(tpBox)
+    box.set_right(tpBox, bar_index + 5)
+    box.set_right(slBox, bar_index + 5)
+    label.set_x(tpLbl, bar_index + 5)
+    label.set_x(slLbl, bar_index + 5)
+
+// ============================================================================
+// 7. LUXURY LIQUID-GLASS DTD + NSE CORNER HUD
+// ============================================================================
+sessionName = istMins >= 555 and istMins < 930 ? "NSE LIVE (IST)" :
+              istMins >= 540 and istMins < 555 ? "NSE PRE-OPEN" : "AFTER MARKET"
+
+dtdStateTxt = sigHcLong  ? "HARD CLOSE ↑" :
+              sigHcShort ? "HARD CLOSE ↓" :
+              sigDdLong  ? "DEEP DIVE ↑" :
+              sigDdShort ? "DEEP DIVE ↓" :
+              inDtdRange ? "DTD RANGE LOCK" :
+              isBullTrend ? "BULL STRUCTURE" : "BEAR STRUCTURE"
+
+dtdStateCol = (sigHcLong or sigDdLong) ? cMint :
+              (sigHcShort or sigDdShort) ? cRose :
+              inDtdRange ? cGold : (isBullTrend ? cCyan : cRose)
+
+trendTxt = isChoppy ? "CHOP (ADX " + str.tostring(adxVal, "#.0") + ")" :
+           isStrongBull ? "STRONG BULL" :
+           isBullTrend  ? "BULLISH" :
+           isStrongBear ? "STRONG BEAR" : "BEARISH"
+trendCol = isChoppy ? cGold : (isBullTrend ? cMint : cRose)
+
+vwapTxt  = hasVol ? (close >= vwapVal ? "ABOVE VWAP" : "BELOW VWAP") : (close >= emaSlow ? "ABOVE EMA21" : "BELOW EMA21")
+vwapCol  = hasVol ? (close >= vwapVal ? cMint : cRose) : (close >= emaSlow ? cCyan : cRose)
+
+supHudStr = not na(nearSupGreedy) ? str.tostring(nearSupGreedy, format.mintick) : "—"
+resHudStr = not na(nearResGreedy) ? str.tostring(nearResGreedy, format.mintick) : "—"
+pdHudStr  = not na(pdh) ? str.tostring(pdh, "#.#") + " / " + str.tostring(pdl, "#.#") : "—"
+
+hudPosEnum = hudPosition == "Top Right" ? position.top_right : hudPosition == "Bottom Left" ? position.bottom_left : position.bottom_right
+var table hud = table.new(hudPosEnum, 2, 8, bgcolor=color.new(#060c1d, 20), border_color=color.new(cCyan, 55), border_width=1, frame_color=color.new(cGold, 50), frame_width=1)
+
+if showHud and barstate.islast
+    table.cell(hud, 0, 0, "◈ SOLOTICK v4",  text_color=color.white, text_size=size.small, bgcolor=color.new(#0c1733, 12))
+    table.cell(hud, 1, 0, syminfo.ticker,   text_color=cGold,       text_size=size.small, bgcolor=color.new(#0c1733, 12))
+
+    table.cell(hud, 0, 1, "Market (IST)",   text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 1, sessionName,      text_color=istMins >= 555 and istMins < 930 ? cMint : cGold, text_size=size.tiny)
+
+    table.cell(hud, 0, 2, "DTD Structure",  text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 2, dtdStateTxt,      text_color=dtdStateCol,  text_size=size.tiny)
+
+    table.cell(hud, 0, 3, "Trend / ADX",    text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 3, trendTxt,         text_color=trendCol,     text_size=size.tiny)
+
+    table.cell(hud, 0, 4, hasVol ? "VWAP Bias" : "Ribbon Bias", text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 4, vwapTxt,          text_color=vwapCol,      text_size=size.tiny)
+
+    table.cell(hud, 0, 5, "Hold S / R",     text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 5, supHudStr + " / " + resHudStr, text_color=color.white, text_size=size.tiny)
+
+    table.cell(hud, 0, 6, "PDH / PDL",      text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 6, pdHudStr,         text_color=color.white,  text_size=size.tiny)
+
+    table.cell(hud, 0, 7, "RSI / 1R SL",    text_color=color.silver, text_size=size.tiny)
+    table.cell(hud, 1, 7, str.tostring(rsiVal, "#.1") + "  |  " + str.tostring(atrVal * slAtrMult, format.mintick), text_color=cGold, text_size=size.tiny)
+
+// ============================================================================
+// 8. TRADINGVIEW ALERTS
+// ============================================================================
+alertcondition(longSetup,  title="SoloTick BUY Confirmed",       message="SoloTick Pro v4: BUY confirmed on {{ticker}} ({{interval}}) at {{close}}")
+alertcondition(shortSetup, title="SoloTick SELL Confirmed",      message="SoloTick Pro v4: SELL confirmed on {{ticker}} ({{interval}}) at {{close}}")
+alertcondition(sigHcLong,  title="SoloTick DTD Hard Close BUY",  message="SoloTick Pro v4: DTD HARD CLOSE BUY breakout on {{ticker}} ({{interval}}) at {{close}}")
+alertcondition(sigHcShort, title="SoloTick DTD Hard Close SELL", message="SoloTick Pro v4: DTD HARD CLOSE SELL breakdown on {{ticker}} ({{interval}}) at {{close}}")
+alertcondition(sigDdLong,  title="SoloTick DTD Deep Dive BUY",   message="SoloTick Pro v4: DTD DEEP DIVE BUY reclaim on {{ticker}} ({{interval}}) at {{close}}")
+alertcondition(sigDdShort, title="SoloTick DTD Deep Dive SELL",  message="SoloTick Pro v4: DTD DEEP DIVE SELL reject on {{ticker}} ({{interval}}) at {{close}}")
+alertcondition(ta.crossover(emaFast, emaSlow) and barstate.isconfirmed,  title="SoloTick Ribbon Bullish", message="SoloTick Pro: Ribbon flipped BULLISH on {{ticker}} ({{interval}})")
+alertcondition(ta.crossunder(emaFast, emaSlow) and barstate.isconfirmed, title="SoloTick Ribbon Bearish", message="SoloTick Pro: Ribbon flipped BEARISH on {{ticker}} ({{interval}})")

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="st-bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b152b"/>
+      <stop offset="100%" stop-color="#040814"/>
+    </linearGradient>
+    <linearGradient id="st-rim" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="st-ribbon-a" x1="14" y1="46" x2="50" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="55%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="st-ribbon-b" x1="14" y1="36" x2="46" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="st-sheen" x1="10" y1="4" x2="44" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Faceted Obsidian Squircle -->
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#st-bg)" stroke="url(#st-rim)" stroke-width="2"/>
+  <path d="M19 4H45C52.7 4 59 10.3 59 18V25C44 20 26 23 5 32V18C5 10.3 11.3 4 19 4Z" fill="url(#st-sheen)"/>
+
+  <!-- Secondary Echo Ribbon -->
+  <path d="M15 41L25 32L32 37L47 21" stroke="url(#st-ribbon-b)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Primary Precision SoloTick Vector -->
+  <path d="M15 35L26 24L33 29L48 15" stroke="url(#st-ribbon-a)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 15H48V23" stroke="#34d399" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Apex & Pivot Nodes -->
+  <circle cx="26" cy="24" r="2.6" fill="#f8fafc"/>
+  <circle cx="33" cy="29" r="2.6" fill="#22d3ee"/>
+  <circle cx="15" cy="48" r="2.2" fill="#6366f1"/>
+  <rect x="22" y="45.5" width="27" height="4.5" rx="2.25" fill="url(#st-ribbon-a)" fill-opacity="0.28"/>
+  <rect x="22" y="45.5" width="15" height="4.5" rx="2.25" fill="#22d3ee"/>
+</svg>

@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sapphire">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoloTick Labs | Zero-Fee TradingView® Indicator for Nifty, Bank Nifty &amp; NSE</title>
+  <meta name="description" content="Get invite-only access to the SoloTick Labs TradingView indicator for ₹0. Open your Demat &amp; trading account with our partner Indian brokers, keep 100% control of your capital, and trade Nifty, Bank Nifty, and NSE stocks.">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
+  <link rel="stylesheet" href="tailwind.css">
+  <link rel="stylesheet" href="lib/lenis.css">
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- Open-Source Libraries (Self-Hosted for Zero-Latency & Strict CSP) -->
+  <script src="lib/lenis.min.js" defer></script>
+  <script src="lib/lightweight-charts.js" defer></script>
+  <script src="lib/open-forms.js" defer></script>
+  <script src="lib/open-book.js" defer></script>
+  <script src="webgl-bg.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body class="antialiased selection:bg-amber-400/25 selection:text-amber-200 relative min-h-screen">
+
+  <!-- Real-Time WebGL Topological Shader Backdrop + Micro-Grain -->
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+  <div class="precision-grid" aria-hidden="true"></div>
+  <div class="optical-noise" aria-hidden="true"></div>
+
+  <!-- Floating Liquid Glass Navigation -->
+  <header class="sticky top-3 z-50 px-3 sm:px-6 pt-3">
+    <div class="max-w-7xl mx-auto glass-nav rounded-2xl px-4 sm:px-5 h-16 flex items-center justify-between gap-3">
+      <a href="#hero" class="flex items-center gap-3 group shrink-0">
+        <div class="brand-logo-box w-10 h-10 rounded-xl glass-pill flex items-center justify-center p-0.5 group-hover:scale-105 transition-transform">
+          <img src="images/favicon.svg" alt="SoloTick Labs logo" width="36" height="36" class="w-full h-full object-contain">
+        </div>
+        <div>
+          <span class="font-heading font-extrabold text-sm sm:text-base text-white tracking-tight block leading-none">SoloTick Labs</span>
+          <span class="text-[10px] font-mono uppercase tracking-widest text-amber-300/90 mt-1 block">NSE • BSE • ₹0 Fee</span>
+        </div>
+      </a>
+
+      <nav class="hidden lg:flex items-center gap-7 text-xs font-semibold text-slate-300" aria-label="Primary Navigation">
+        <a href="#how-it-works" class="hover:text-amber-300 transition-colors">Partner Brokers</a>
+        <a href="#indicator-lab" class="hover:text-amber-300 transition-colors">Indicator Suite</a>
+        <a href="#simulator" class="hover:text-amber-300 transition-colors">Capital &amp; Risk</a>
+        <a href="#onboarding" class="hover:text-amber-300 transition-colors">Get Access</a>
+        <a href="#faq" class="hover:text-amber-300 transition-colors">Disclosures</a>
+      </nav>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="hidden md:flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10 text-[11px]" role="group" aria-label="Shader &amp; Glass Theme">
+          <button type="button" onclick="setGlassTheme('sapphire')" data-theme-btn="sapphire" class="px-2.5 py-1 rounded-lg font-semibold transition-all text-white bg-white/15">Sapphire</button>
+          <button type="button" onclick="setGlassTheme('emerald')" data-theme-btn="emerald" class="px-2.5 py-1 rounded-lg font-semibold transition-all text-slate-400 hover:text-white">Emerald</button>
+          <button type="button" onclick="setGlassTheme('obsidian')" data-theme-btn="obsidian" class="px-2.5 py-1 rounded-lg font-semibold transition-all text-slate-400 hover:text-white">Obsidian</button>
+        </div>
+
+        <button id="sound-toggle-btn" type="button" onclick="toggleSound()" class="glass-pill px-2.5 py-1.5 rounded-xl text-xs text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors" aria-pressed="false" title="Toggle Web Audio Micro-Haptics">
+          <span id="sound-icon" aria-hidden="true">🔇</span>
+          <span class="hidden xl:inline text-[11px] font-semibold">Haptics</span>
+        </button>
+
+        <a href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="btn-glass-primary px-4 py-2 rounded-xl text-xs inline-flex items-center gap-1.5">
+          <span>@SoloTickLabs</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10">
+
+    <!-- EDITORIAL SPATIAL HERO (INDIAN MARKETS) -->
+    <section id="hero" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16 pb-16">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+
+        <!-- Left: Editorial Typography -->
+        <div class="lg:col-span-6 space-y-6">
+          <div class="flex items-center gap-3 text-xs font-mono uppercase tracking-[0.18em] text-amber-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>Nifty 50 • Bank Nifty • NSE Stocks • ₹0 Fee</span>
+          </div>
+
+          <h1 class="text-4xl sm:text-5xl xl:text-[3.55rem] font-extrabold text-white leading-[1.04] tracking-tight">
+            Trade Nifty &amp; Bank Nifty With <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-cyan-200 to-emerald-300">Zero Indicator Fees.</span>
+          </h1>
+
+          <p class="text-slate-300 text-sm sm:text-base leading-relaxed max-w-xl">
+            Open your Demat &amp; trading account with one of our <strong class="text-white">partner Indian brokers</strong> with <strong class="text-white">no minimum deposit requirement</strong>, keep <strong class="text-white">100% control of your capital</strong> in your own bank-linked account, and get invite-only access to the <strong class="text-cyan-300">SoloTick Labs</strong> TradingView indicator for ₹0.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <a href="#onboarding" class="btn-glass-primary px-6 py-3.5 rounded-2xl text-xs sm:text-sm inline-flex items-center gap-2">
+              <span>Claim Free Access</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="btn-glass-secondary px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2">
+              <span>Telegram @SoloTickLabs</span>
+            </a>
+            <button type="button" onclick="openPineModal()" class="text-xs font-mono text-slate-300 hover:text-amber-300 px-3 py-2 underline underline-offset-4">
+              View Pine® Spec
+            </button>
+          </div>
+
+          <!-- Architectural Hairline Metric Strip -->
+          <div class="pt-5 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-5">
+            <div>
+              <div class="text-xl font-extrabold text-emerald-300 font-heading">₹0 / mo</div>
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5">Indicator Fee</div>
+            </div>
+            <div>
+              <div class="text-xl font-extrabold text-amber-300 font-heading">No Min.</div>
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5">Flexible Capital</div>
+            </div>
+            <div>
+              <div class="text-xl font-extrabold text-white font-heading">100%</div>
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5">Self-Custody</div>
+            </div>
+            <div>
+              <div class="text-xl font-extrabold text-cyan-300 font-heading">2–3</div>
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5">Partner Brokers</div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            *Accounts are opened directly in your name with regulated Indian partner brokers via KYC &amp; UPI/NetBanking. SoloTick Labs never touches or pools your capital.
+          </p>
+        </div>
+
+        <!-- Right: Spatial 3D Floating TradingView Lightweight Charts Terminal (Indian NSE Only) -->
+        <div class="lg:col-span-6 spatial-stage">
+          <div id="spatial-terminal" class="glass-elevated spatial-float p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-400/90"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400/90"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/90"></span>
+                <span class="text-xs font-mono text-slate-300 ml-1.5">NSE Preview • SoloTick Pro</span>
+              </div>
+              <span id="hud-bias-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-bold text-emerald-300">BULLISH CONFLUENCE</span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10" role="group" aria-label="Indian Market Symbol">
+                <button type="button" data-symbol="NIFTY" class="sym-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-400/20 text-cyan-200 border border-cyan-400/30">NIFTY 50</button>
+                <button type="button" data-symbol="BANKNIFTY" class="sym-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">BANK NIFTY</button>
+                <button type="button" data-symbol="RELIANCE" class="sym-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">RELIANCE</button>
+                <button type="button" data-symbol="HDFCBANK" class="sym-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">HDFC BANK</button>
+              </div>
+              <div class="flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10" role="group" aria-label="Chart Timeframe">
+                <button type="button" data-tf="5m" class="tf-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">5m</button>
+                <button type="button" data-tf="15m" class="tf-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-white/15 text-white">15m</button>
+                <button type="button" data-tf="1H" class="tf-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">1H</button>
+                <button type="button" data-tf="4H" class="tf-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white">4H</button>
+              </div>
+            </div>
+
+            <div class="glass-pill rounded-xl px-3 py-1.5 mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-300">
+              <span>O: <strong id="hud-o" class="text-white">-</strong></span>
+              <span>H: <strong id="hud-h" class="text-emerald-300">-</strong></span>
+              <span>L: <strong id="hud-l" class="text-rose-300">-</strong></span>
+              <span>C: <strong id="hud-c" class="text-cyan-300">-</strong></span>
+              <span class="text-slate-400">Drag to pan • Hover for OHLC</span>
+            </div>
+
+            <div id="lwc-chart-container" class="w-full h-[300px] sm:h-[330px] rounded-2xl overflow-hidden bg-slate-950/70 border border-white/10"></div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
+              <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                <label class="glass-pill px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer text-slate-200">
+                  <input id="toggle-ribbon" type="checkbox" checked class="accent-cyan-400">
+                  <span>EMA 9/21 Ribbon</span>
+                </label>
+                <label class="glass-pill px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer text-slate-200">
+                  <input id="toggle-signals" type="checkbox" checked class="accent-emerald-400">
+                  <span>BUY/SELL Signals</span>
+                </label>
+              </div>
+              <button type="button" onclick="regenerateChart()" class="text-[11px] font-mono text-amber-300 hover:text-amber-200 px-2.5 py-1.5 rounded-xl bg-amber-400/10 border border-amber-400/25">
+                ↻ Replay NSE Session
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KINETIC LIQUID GLASS TICKER -->
+    <section class="glass-marquee py-3 mb-20" aria-label="SoloTick Labs Highlights">
+      <div class="marquee-track text-xs font-mono uppercase tracking-wider text-slate-200">
+        <span class="px-6">NIFTY 50 • BANK NIFTY</span><span class="text-amber-400">◆</span>
+        <span class="px-6">₹0 Indicator Subscription</span><span class="text-emerald-400">◆</span>
+        <span class="px-6">NSE &amp; BSE Partner Brokers</span><span class="text-cyan-400">◆</span>
+        <span class="px-6">100% Bank-Linked Custody</span><span class="text-amber-400">◆</span>
+        <span class="px-6">IST 09:15 – 15:30 Ready</span><span class="text-emerald-400">◆</span>
+        <span class="px-6">Telegram @SoloTickLabs</span><span class="text-cyan-400">◆</span>
+        <span class="px-6">NIFTY 50 • BANK NIFTY</span><span class="text-amber-400">◆</span>
+        <span class="px-6">₹0 Indicator Subscription</span><span class="text-emerald-400">◆</span>
+        <span class="px-6">NSE &amp; BSE Partner Brokers</span><span class="text-cyan-400">◆</span>
+        <span class="px-6">100% Bank-Linked Custody</span><span class="text-amber-400">◆</span>
+        <span class="px-6">IST 09:15 – 15:30 Ready</span><span class="text-emerald-400">◆</span>
+        <span class="px-6">Telegram @SoloTickLabs</span><span class="text-cyan-400">◆</span>
+      </div>
+    </section>
+
+    <!-- EDITORIAL SPLIT: INDIAN BROKER PARTNER MODEL -->
+    <section id="how-it-works" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 reveal-up">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <div class="lg:col-span-7 space-y-6">
+          <div class="border-b border-white/15 pb-5">
+            <span class="text-xs font-mono uppercase tracking-[0.2em] text-amber-300">01 — Indian Partner Architecture</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white mt-2">How SoloTick Stays ₹0 Forever</h2>
+          </div>
+
+          <div class="divide-y divide-white/10">
+            <div class="py-6 flex gap-5">
+              <div class="text-2xl font-mono font-bold text-amber-300 shrink-0">01</div>
+              <div>
+                <h3 class="text-lg font-bold text-white">Choose From 2–3 Partner Indian Brokers</h3>
+                <p class="text-sm text-slate-300 mt-1.5 leading-relaxed">
+                  Open your Demat &amp; trading account through our authorized partner referral link. Your PAN, Aadhaar KYC, and bank-linked funds stay strictly inside your regulated broker account.
+                </p>
+              </div>
+            </div>
+            <div class="py-6 flex gap-5">
+              <div class="text-2xl font-mono font-bold text-emerald-300 shrink-0">02</div>
+              <div>
+                <h3 class="text-lg font-bold text-white">Fund Any Amount via UPI / NetBanking</h3>
+                <p class="text-sm text-slate-300 mt-1.5 leading-relaxed">
+                  Transfer your preferred trading capital directly into your own broker wallet with zero lock-in and 100% withdrawal freedom anytime. We never collect, hold, or manage client funds.
+                </p>
+              </div>
+            </div>
+            <div class="py-6 flex gap-5">
+              <div class="text-2xl font-mono font-bold text-cyan-300 shrink-0">03</div>
+              <div>
+                <h3 class="text-lg font-bold text-white">Unlock SoloTick Pro on TradingView®</h3>
+                <p class="text-sm text-slate-300 mt-1.5 leading-relaxed">
+                  Share your TradingView username with <strong class="text-white">@SoloTickLabs</strong> on Telegram. Once verified, you receive invite-only access for Nifty, Bank Nifty, and NSE stocks at ₹0 cost.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 lg:sticky lg:top-24">
+          <div class="glass-elevated p-7 space-y-5">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+              <span class="text-xs font-mono uppercase tracking-wider text-slate-300">Dalal Street Ledger</span>
+              <span class="text-xs font-mono text-emerald-300">Transparent Partner Model</span>
+            </div>
+            <div class="space-y-3 text-sm">
+              <div class="flex justify-between py-2 border-b border-white/10">
+                <span class="text-slate-300">Indicator Subscription</span>
+                <span class="font-mono font-bold text-emerald-300">₹0 / month</span>
+              </div>
+              <div class="flex justify-between py-2 border-b border-white/10">
+                <span class="text-slate-300">Demat &amp; Fund Custody</span>
+                <span class="font-mono font-bold text-white">100% In Your Name</span>
+              </div>
+              <div class="flex justify-between py-2 border-b border-white/10">
+                <span class="text-slate-300">Minimum Deposit</span>
+                <span class="font-mono font-bold text-amber-300">None (Your Choice)</span>
+              </div>
+              <div class="flex justify-between py-2">
+                <span class="text-slate-300">How SoloTick Earns</span>
+                <span class="font-mono text-slate-200">Broker Partner Share</span>
+              </div>
+            </div>
+            <a href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="btn-glass-primary w-full py-3.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2">
+              <span>Get Partner Broker Links on Telegram</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INDICATOR SUITE BENTO GRID -->
+    <section id="indicator-lab" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 reveal-up">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-6 mb-10">
+        <div>
+          <span class="text-xs font-mono uppercase tracking-[0.2em] text-emerald-300">02 — TradingView® Architecture</span>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-white mt-2">Built for Indian Index &amp; Stock Momentum</h2>
+        </div>
+        <button type="button" onclick="openPineModal()" class="btn-glass-secondary px-4 py-2.5 rounded-xl text-xs font-semibold self-start md:self-auto">
+          Inspect Pine® v5 Source →
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div class="glass-card glass-specular lg:col-span-2 p-7 sm:p-8 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono text-cyan-300 mb-2">01 / Trend Filter</div>
+            <h3 class="text-2xl font-bold text-white mb-3">Adaptive SoloTick EMA Ribbon</h3>
+            <p class="text-sm text-slate-300 leading-relaxed max-w-2xl">
+              Tuned for Nifty 50, Bank Nifty, and liquid NSE F&amp;O stocks—blending EMA 9 and EMA 21 into a clean directional cloud that filters out midday expiry chop.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/10 flex flex-wrap gap-6 text-xs font-mono text-slate-300">
+            <span>Segments: <strong class="text-white">NIFTY, BANKNIFTY, NSE Cash</strong></span>
+            <span>Confirm: <strong class="text-emerald-300">barstate.isconfirmed</strong></span>
+          </div>
+        </div>
+
+        <div class="glass-card glass-specular p-7 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono text-amber-300 mb-2">02 / Structure</div>
+            <h3 class="text-xl font-bold text-white mb-2.5">Auto-Mitigating S/D Zones</h3>
+            <p class="text-sm text-slate-300 leading-relaxed">
+              Draws confirmed Supply &amp; Demand zones scaled by ATR(14) and automatically stops extending old broken zones once price clears them.
+            </p>
+          </div>
+          <div class="mt-5 pt-4 border-t border-white/10 text-xs font-mono text-amber-300">Clean chart, zero clutter</div>
+        </div>
+
+        <div class="glass-card glass-specular p-7 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono text-emerald-300 mb-2">03 / Execution</div>
+            <h3 class="text-xl font-bold text-white mb-2.5">Anti-Spam BUY / SELL Signals</h3>
+            <p class="text-sm text-slate-300 leading-relaxed">
+              Built-in 6-bar cooldown + RSI(14) momentum alignment prevents repeated false triggers during range-bound Nifty sessions.
+            </p>
+          </div>
+          <div class="mt-5 pt-4 border-t border-white/10 text-xs font-mono text-emerald-300">Zero repainting signals</div>
+        </div>
+
+        <div class="glass-card glass-specular lg:col-span-2 p-7 sm:p-8 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono text-indigo-300 mb-2">04 / Risk Discipline</div>
+            <h3 class="text-2xl font-bold text-white mb-3">1R / 2R Risk Guides &amp; IST Session HUD</h3>
+            <p class="text-sm text-slate-300 leading-relaxed">
+              Displays live 1R Stop-Loss and 2R Target lines cleanly to the right of active candles, alongside a compact corner HUD tracking NSE market hours (09:15–15:30 IST), RSI(14), and ATR stop points.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/10 flex flex-wrap gap-6 text-xs font-mono text-slate-300">
+            <span>Risk Rule: <strong class="text-white">1% – 2% max</strong></span>
+            <span>HUD: <strong class="text-amber-300">IST Session + RSI + ATR</strong></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INDIAN CAPITAL & RISK SIMULATOR (₹ INR) -->
+    <section id="simulator" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 reveal-up">
+      <div class="glass-elevated p-6 sm:p-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 space-y-6">
+            <div>
+              <span class="text-xs font-mono uppercase tracking-[0.2em] text-amber-300">03 — Capital &amp; Position Sizing</span>
+              <h2 class="text-3xl font-extrabold text-white mt-2 mb-2">Plan Your ₹ INR Trading Capital</h2>
+              <p class="text-sm text-slate-300">
+                Simulate your NSE trading capital and disciplined 1%–2% per-trade risk limits before placing a single order.
+              </p>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between text-sm">
+                <span class="font-semibold text-slate-200">Select Sample Capital</span>
+                <span id="sim-deposit-label" class="font-mono font-bold text-xl text-amber-300">₹25,000</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="Sample Capital">
+                <button type="button" data-cap="10000" class="cap-btn glass-pill py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white">₹10,000</button>
+                <button type="button" data-cap="25000" class="cap-btn py-2 rounded-xl text-xs font-bold bg-amber-400/20 border border-amber-300/45 text-amber-200">₹25,000</button>
+                <button type="button" data-cap="100000" class="cap-btn glass-pill py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white">₹1,00,000</button>
+                <button type="button" data-cap="250000" class="cap-btn glass-pill py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white">₹2,50,000</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Risk Rule Per Setup</div>
+              <div class="grid grid-cols-2 gap-2" role="group" aria-label="Risk Percentage">
+                <button type="button" data-risk="1" class="risk-btn py-2.5 rounded-xl text-xs font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">1% Conservative (Recommended)</button>
+                <button type="button" data-risk="2" class="risk-btn glass-pill py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white">2% Standard</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Target Reward Ratio</div>
+              <div class="grid grid-cols-3 gap-2" role="group" aria-label="Reward Ratio">
+                <button type="button" data-rr="1.5" class="rr-btn glass-pill py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white">1 : 1.5</button>
+                <button type="button" data-rr="2" class="rr-btn py-2 rounded-xl text-xs font-bold bg-cyan-400/25 border border-cyan-300/45 text-cyan-200">1 : 2 (Default)</button>
+                <button type="button" data-rr="3" class="rr-btn glass-pill py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white">1 : 3</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6">
+            <div class="glass-card p-6 sm:p-7 space-y-4">
+              <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                <span class="text-xs font-mono uppercase tracking-wider text-slate-300">Account Risk Blueprint</span>
+                <span class="text-xs font-mono text-emerald-300">100% Client-Owned</span>
+              </div>
+
+              <div class="glass-pill rounded-2xl p-5 flex items-center justify-between">
+                <div>
+                  <div class="text-xs text-slate-300">Total Trading Capital</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Held in your SEBI-registered broker account</div>
+                </div>
+                <div id="sim-total-val" class="text-3xl sm:text-4xl font-extrabold text-amber-300 font-heading">₹10,000</div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-4">
+                <div class="glass-pill rounded-2xl p-4">
+                  <div class="text-xs text-slate-400">Max Risk / Setup (1R)</div>
+                  <div id="sim-risk-val" class="text-2xl font-extrabold text-rose-300 font-heading mt-1">₹100</div>
+                </div>
+                <div class="glass-pill rounded-2xl p-4">
+                  <div class="text-xs text-slate-400">Target Gain / Setup</div>
+                  <div id="sim-target-val" class="text-2xl font-extrabold text-emerald-300 font-heading mt-1">+₹200</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
+                  <div class="text-slate-400">Consecutive 1R Buffer</div>
+                  <div id="sim-buffer-val" class="text-base font-bold text-white font-mono mt-0.5">100 setups</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
+                  <div class="text-slate-400">SoloTick Fee</div>
+                  <div class="text-base font-bold text-emerald-300 font-mono mt-0.5">₹0 / forever</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONBOARDING & SETUP DESK (STARGATE OPENSUITE + TELEGRAM) -->
+    <section id="onboarding" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 reveal-up">
+      <div class="border-b border-white/15 pb-6 mb-10">
+        <span class="text-xs font-mono uppercase tracking-[0.2em] text-amber-300">04 — Onboarding Desk</span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-white mt-2">Claim Free Access via Telegram</h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div class="lg:col-span-6 glass-card p-5 sm:p-6">
+          <div class="mb-4 pb-3 border-b border-white/10">
+            <h3 class="text-lg font-bold text-white">1. TradingView Access Request</h3>
+            <p class="text-xs text-slate-400">₹0 fee • Handled via Telegram (@SoloTickLabs)</p>
+          </div>
+          <open-forms id="solotick-onboarding-form" mode="webhook"></open-forms>
+          <div id="telegram-submit-handoff" class="hidden mt-4 p-4 rounded-2xl glass-pill flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span class="text-xs text-slate-200">Request ready — message us on Telegram to activate:</span>
+            <a id="telegram-handoff-link" href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="btn-glass-primary px-4 py-2 rounded-xl text-xs shrink-0">Open @SoloTickLabs →</a>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 glass-card p-5 sm:p-6">
+          <div class="mb-4 pb-3 border-b border-white/10">
+            <h3 class="text-lg font-bold text-white">2. Book Free 1-on-1 Chart Setup</h3>
+            <p class="text-xs text-slate-400">Optional Telegram walkthrough (IST) • Calendar &amp; .ICS export</p>
+          </div>
+          <open-book id="solotick-setup-booking" currency="₹" start-hour="10" end-hour="20" slot-interval="30"></open-book>
+        </div>
+      </div>
+
+      <div class="mt-8 glass-card glass-specular p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-white">Direct Telegram Onboarding</h3>
+          <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
+            Message <strong class="text-amber-300">@SoloTickLabs</strong> directly to choose from our 2–3 partner Indian brokers and unlock SoloTick Pro on TradingView.
+          </p>
+        </div>
+        <a id="direct-telegram-cta" href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="btn-glass-primary px-6 py-3 rounded-xl text-xs sm:text-sm shrink-0 inline-flex items-center gap-2">
+          <span>Telegram @SoloTickLabs</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- TRANSPARENCY & FAQ -->
+    <section id="faq" class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 reveal-up">
+      <div class="border-b border-white/15 pb-5 mb-8">
+        <span class="text-xs font-mono uppercase tracking-[0.2em] text-indigo-300">05 — Transparency</span>
+        <h2 class="text-3xl font-extrabold text-white mt-2">Frequently Asked Questions</h2>
+      </div>
+
+      <div class="space-y-4">
+        <details class="glass-card p-5 group" open>
+          <summary class="font-bold text-white text-sm sm:text-base cursor-pointer list-none flex items-center justify-between gap-4">
+            <span>How does SoloTick Labs offer the indicator for ₹0?</span>
+            <span class="text-amber-300 font-mono text-lg group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-slate-300 mt-3 leading-relaxed">
+            SoloTick Labs partners with 2–3 Indian stockbrokers. When you open your Demat &amp; trading account through our partner link and trade NSE/BSE instruments, the partner broker shares a standard referral commission—so you never pay indicator subscription fees.
+          </p>
+        </details>
+
+        <details class="glass-card p-5 group">
+          <summary class="font-bold text-white text-sm sm:text-base cursor-pointer list-none flex items-center justify-between gap-4">
+            <span>Do I keep 100% control over my funds?</span>
+            <span class="text-amber-300 font-mono text-lg group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-slate-300 mt-3 leading-relaxed">
+            Yes. Your Demat &amp; trading account is opened directly in your own name with a SEBI-registered partner broker. SoloTick Labs never collects money, never holds client funds, and cannot place trades or withdrawals on your behalf.
+          </p>
+        </details>
+
+        <details class="glass-card p-5 group">
+          <summary class="font-bold text-white text-sm sm:text-base cursor-pointer list-none flex items-center justify-between gap-4">
+            <span>Which Indian market symbols does the indicator support?</span>
+            <span class="text-amber-300 font-mono text-lg group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-slate-300 mt-3 leading-relaxed">
+            SoloTick Pro works on TradingView across Nifty 50, Bank Nifty, FinNifty, Sensex, and all NSE/BSE liquid stocks and futures across 1m to 1D timeframes.
+          </p>
+        </details>
+
+        <details class="glass-card p-5 group">
+          <summary class="font-bold text-white text-sm sm:text-base cursor-pointer list-none flex items-center justify-between gap-4">
+            <span>Does the indicator guarantee profits?</span>
+            <span class="text-amber-300 font-mono text-lg group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-sm text-slate-300 mt-3 leading-relaxed">
+            No indicator can guarantee profits. SoloTick Pro is a technical analysis and risk-discipline tool. All trading decisions and risk remain solely yours.
+          </p>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="relative z-10 border-t border-white/10 bg-slate-950/60 backdrop-blur-xl py-10 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto space-y-6">
+      <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <img src="images/favicon.svg" alt="SoloTick Labs" width="32" height="32" class="w-8 h-8 shrink-0">
+          <div>
+            <div class="font-heading font-extrabold text-white text-sm">SoloTick Labs</div>
+            <div class="text-xs text-slate-400">NSE / BSE Charting Tools • Self-Directed Trading</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-5 text-xs text-slate-300">
+          <a href="#how-it-works" class="hover:text-amber-300">Partner Brokers</a>
+          <a href="#indicator-lab" class="hover:text-amber-300">Indicator Suite</a>
+          <a href="#simulator" class="hover:text-amber-300">Capital &amp; Risk</a>
+          <a href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="hover:text-amber-300">Telegram (@SoloTickLabs)</a>
+        </div>
+      </div>
+
+      <div class="glass-pill rounded-2xl p-4 text-[11px] text-slate-400 leading-relaxed">
+        <strong class="text-slate-200">Risk &amp; Partner Disclosure (Indian Markets):</strong> Trading in NSE/BSE Equities, Futures &amp; Options carries substantial risk of loss. Per SEBI studies, 9 out of 10 individual F&amp;O traders incur net losses. SoloTick Labs provides technical TradingView charting software only—we are not a SEBI-registered investment advisor, research analyst, or portfolio manager, and we never hold client funds. Partner referral compensation may be received from partner brokers at ₹0 indicator fee to traders.
+      </div>
+    </div>
+  </footer>
+
+  <!-- PINE SCRIPT SPEC MODAL -->
+  <div id="pine-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="pine-modal-title">
+    <div class="glass-elevated max-w-2xl w-full p-6 sm:p-7 space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 id="pine-modal-title" class="text-lg font-bold text-white">SoloTick Labs Pro v4.0 — DTD Structure + NSE (Pine Script® v5)</h3>
+          <p class="text-xs text-slate-400">Invite-only TradingView® script • Nifty, Bank Nifty &amp; NSE stocks</p>
+        </div>
+        <button type="button" onclick="closePineModal()" class="glass-pill w-8 h-8 rounded-lg text-slate-300 hover:text-white flex items-center justify-center" aria-label="Close modal">✕</button>
+      </div>
+      <pre class="rounded-xl bg-slate-950/90 border border-white/10 p-4 text-xs font-mono text-cyan-200 overflow-x-auto leading-relaxed">//@version=5
+indicator("SoloTick Labs Pro v4.0 — DTD Structure + NSE", overlay=true)
+// DTD Hold Levels (Greedy + Wick), Break Levels, Origin Polarity &amp; Range Trends
+// Hard Close Breakouts + Deep Dive Liquidity Rejections + Room-to-Run Guard
+// Dual-Layer EMA (9/21/50) Ribbon + ADX/Supertrend + 09:15–09:29 IST Filter</pre>
+      <div class="flex items-center justify-between gap-3 pt-1">
+        <span class="text-xs text-slate-400">Unlocked on your TradingView account via @SoloTickLabs.</span>
+        <a href="https://t.me/SoloTickLabs" target="_blank" rel="noopener noreferrer" class="btn-glass-primary px-4 py-2 rounded-xl text-xs">Telegram @SoloTickLabs →</a>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
